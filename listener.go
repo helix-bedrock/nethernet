@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"math"
 	"net"
+	"net/netip"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -146,6 +148,11 @@ type ListenConfig struct {
 	// without a reply, as an unknown one is. If zero, [DefaultMaxNegotiations]; if negative, no
 	// limit, as in BDS.
 	MaxNegotiations int
+
+	// MaxNegotiationsPerSource is how many offers from one [Signal.Source] are negotiated at once,
+	// so one address cannot take every slot. Offers past it are dropped. If zero,
+	// [DefaultMaxNegotiationsPerSource]; if negative, no limit, as in BDS.
+	MaxNegotiationsPerSource int
 }
 
 // Listen listens on the local network ID specified by the Signaling implementation. It returns a Listener
@@ -168,6 +175,9 @@ func (conf ListenConfig) Listen(signaling Signaling) (*Listener, error) {
 	}
 	if conf.MaxNegotiations == 0 {
 		conf.MaxNegotiations = DefaultMaxNegotiations
+	}
+	if conf.MaxNegotiationsPerSource == 0 {
+		conf.MaxNegotiationsPerSource = DefaultMaxNegotiationsPerSource
 	}
 	if conf.IssueServerIdentity == nil {
 		conf.Log.Warn("generating a new private key for this listener. a TOFU (Trust on First Use) prompt may be surfaced to players on first join")
@@ -210,6 +220,7 @@ func (conf ListenConfig) Listen(signaling Signaling) (*Listener, error) {
 
 		incoming:     make(chan *Conn),
 		negotiations: make(map[negotiationKey]*listenerNegotiator),
+		perSource:    make(map[netip.Addr]int),
 
 		closed: make(chan struct{}),
 	}
@@ -240,6 +251,8 @@ type Listener struct {
 	negotiations map[negotiationKey]*listenerNegotiator
 	// negotiationsMu guards negotiations from concurrent read/write access.
 	negotiationsMu sync.RWMutex
+	// perSource counts the offers still being handled of each source, guarded by negotiationsMu.
+	perSource map[netip.Addr]int
 	// pending counts offers still being handled.
 	pending atomic.Int32
 
@@ -267,6 +280,8 @@ type negotiationKey struct {
 // Candidates are deferred until the Conn is published; remote errors cancel immediately.
 type listenerNegotiator struct {
 	key negotiationKey
+	// source is where the offer came from, the zero Addr if unknown.
+	source netip.Addr
 
 	deferred []*Signal
 	mu       sync.Mutex
@@ -355,6 +370,13 @@ func (n *listenerNegotiator) handleSignal(signal *Signal) bool {
 // negotiate holds one admission slot until acceptance or the failure reply completes.
 func (n *listenerNegotiator) negotiate(offer *Signal) {
 	defer n.finish()
+	// An offer is untrusted input: whatever goes wrong with it ends only its own connection.
+	defer func() {
+		if v := recover(); v != nil {
+			n.close()
+			n.log().Error("panic handling offer", "panic", v, "stack", string(debug.Stack()))
+		}
+	}()
 	if err := n.handleOffer(offer); err != nil {
 		n.close()
 		n.reportError(err)
@@ -377,6 +399,13 @@ func (n *listenerNegotiator) finish() {
 		n.unregister()
 	}
 	n.pending.Add(-1)
+	if n.source.IsValid() {
+		n.negotiationsMu.Lock()
+		if n.perSource[n.source]--; n.perSource[n.source] <= 0 {
+			delete(n.perSource, n.source)
+		}
+		n.negotiationsMu.Unlock()
+	}
 }
 
 // reportError sends a bounded error reply when err carries a signaling code.
@@ -469,6 +498,29 @@ func (n *listenerNegotiator) handleOffer(signal *Signal) error {
 		ctx, cancel = context.WithCancel(parent)
 		defer cancel()
 	}
+	// Before anything is set up for the client: refusing a fake identity costs only the check.
+	var publicKey *ecdsa.PublicKey
+	if desc.identity != nil {
+		publicKey, err = n.conf.VerifyClientToken(ctx, desc.identity.Assertion.Token)
+		if err != nil {
+			return wrapSignalError(fmt.Errorf("verify client token: %w", err), ErrorCodeIdentityNotAllowed)
+		}
+		if publicKey == nil {
+			publicKey, err = claimPublicKey(desc.identity.Assertion.Token, false)
+			if err != nil {
+				return wrapSignalError(fmt.Errorf("claim public key: %w", err), ErrorCodeIdentityNotAllowed)
+			}
+		}
+		if err := desc.identity.verify(desc, publicKey); err != nil {
+			return wrapSignalError(fmt.Errorf("verify identity assertion: %w", err), ErrorCodeIdentityNotAllowed)
+		}
+	} else if !n.conf.AllowAnonymous {
+		n.conf.Log.Warn("rejecting anonymous identity because AllowAnonymous is false",
+			slog.Uint64("connectionID", signal.ConnectionID),
+			slog.String("networkID", signal.NetworkID),
+		)
+		return wrapSignalError(errors.New("nethernet: anonymous identity not allowed"), ErrorCodeIdentityNotAllowed)
+	}
 	credentials, err := n.signaling.Credentials(ctx)
 	if err != nil {
 		return wrapSignalError(fmt.Errorf("obtain credentials: %w", err), ErrorCodeSignalingTurnAuthFailed)
@@ -487,6 +539,7 @@ func (n *listenerNegotiator) handleOffer(signal *Signal) error {
 		return fmt.Errorf("create peer connection: %w", err)
 	}
 	c.listener = n.Listener
+	c.publicKey = publicKey
 	c.maxPacketSize = n.conf.MaxPacketSize
 	established := false
 	defer func() {
@@ -514,28 +567,6 @@ func (n *listenerNegotiator) handleOffer(signal *Signal) error {
 	}
 	c.description.dtls.Role = n.answererRole(desc.dtls.Role)
 
-	if desc.identity != nil {
-		publicKey, err := n.conf.VerifyClientToken(ctx, desc.identity.Assertion.Token)
-		if err != nil {
-			return wrapSignalError(fmt.Errorf("verify client token: %w", err), ErrorCodeIdentityNotAllowed)
-		}
-		if publicKey == nil {
-			publicKey, err = claimPublicKey(desc.identity.Assertion.Token, false)
-			if err != nil {
-				return wrapSignalError(fmt.Errorf("claim public key: %w", err), ErrorCodeIdentityNotAllowed)
-			}
-		}
-		if err := desc.identity.verify(desc, publicKey); err != nil {
-			return wrapSignalError(fmt.Errorf("verify identity assertion: %w", err), ErrorCodeIdentityNotAllowed)
-		}
-		c.publicKey = publicKey
-	} else if !n.conf.AllowAnonymous {
-		n.conf.Log.Warn("rejecting anonymous identity because AllowAnonymous is false",
-			slog.Uint64("connectionID", signal.ConnectionID),
-			slog.String("networkID", signal.NetworkID),
-		)
-		return wrapSignalError(errors.New("nethernet: anonymous identity not allowed"), ErrorCodeIdentityNotAllowed)
-	}
 	identity, err := n.conf.IssueServerIdentity(ctx)
 	if err != nil {
 		return wrapSignalError(fmt.Errorf("issue server identity: %w", err), ErrorCodeFailedToCreateIdentityAssertion)
@@ -899,9 +930,19 @@ func (l *Listener) NotifySignal(signal *Signal) bool {
 				l.negotiationsMu.Unlock()
 				return false
 			}
+			source := sourceKey(signal.Source)
+			if source.IsValid() {
+				if max := l.conf.MaxNegotiationsPerSource; max > 0 && l.perSource[source] >= max {
+					l.conf.Log.Debug("dropping offer: too many negotiations from one address", "max", max, "source", source)
+					l.negotiationsMu.Unlock()
+					return false
+				}
+				l.perSource[source]++
+			}
 			l.pending.Add(1)
 			n = &listenerNegotiator{
 				key:      key,
+				source:   source,
 				Listener: l,
 				closed:   make(chan struct{}),
 			}
@@ -914,6 +955,18 @@ func (l *Listener) NotifySignal(signal *Signal) bool {
 
 		return n.handleSignal(signal)
 	}
+}
+
+// sourceKey is what offers are counted by: an IPv4 address, or the /64 an IPv6 address is in, as
+// one host usually has all of it.
+func sourceKey(a netip.Addr) netip.Addr {
+	a = a.Unmap().WithZone("")
+	if a.Is6() {
+		if p, err := a.Prefix(64); err == nil {
+			return p.Addr()
+		}
+	}
+	return a
 }
 
 // monitorSignaling closes the listener when its signaling connection ends.

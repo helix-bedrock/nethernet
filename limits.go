@@ -16,6 +16,10 @@ const (
 	// so this bounds what a flood of offers can hold.
 	DefaultMaxNegotiations = 1024
 
+	// DefaultMaxNegotiationsPerSource is how many of them one [Signal.Source] may have, unless
+	// [ListenConfig.MaxNegotiationsPerSource] says otherwise. A join needs one or two.
+	DefaultMaxNegotiationsPerSource = 32
+
 	// maxKeptSendBuffer is the largest send buffer a data channel keeps between writes. Bigger
 	// segments are rare, and keeping one per player would cost too much memory.
 	maxKeptSendBuffer = 64 << 10

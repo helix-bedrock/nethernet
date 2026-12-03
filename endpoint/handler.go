@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -464,6 +465,7 @@ func (h *Handler) negotiate(ctx context.Context, networkID, offer string) (*neth
 		Data:         offer,
 		NetworkID:    networkID,
 	}
+	signal.Source, _ = ctx.Value(sourceContextKey{}).(netip.Addr)
 	key := connectionKey{networkID: signal.NetworkID, connectionID: signal.ConnectionID}
 
 	ch := make(chan *nethernet.Signal, 1)

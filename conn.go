@@ -573,19 +573,25 @@ func parseRemoteCandidate(data string) (webrtc.ICECandidate, error) {
 // tracks it in the candidates slice. It closes candidateReceived on the first
 // candidate to signal that ICE gathering may proceed.
 func (conn *Conn) addRemoteCandidate(candidate webrtc.ICECandidate) error {
-	if err := conn.ice.AddRemoteCandidate(&candidate); err != nil {
-		return fmt.Errorf("add remote candidate: %w", err)
-	}
-
 	conn.candidatesMu.Lock()
 	defer conn.candidatesMu.Unlock()
 
+	if len(conn.candidates) >= maxRemoteCandidates {
+		return nil
+	}
+	if err := conn.ice.AddRemoteCandidate(&candidate); err != nil {
+		return fmt.Errorf("add remote candidate: %w", err)
+	}
 	if len(conn.candidates) == 0 {
 		close(conn.candidateReceived)
 	}
 	conn.candidates = append(conn.candidates, candidate)
 	return nil
 }
+
+// maxRemoteCandidates is how many candidates of a peer are used; more are ignored. Each one makes
+// this side send connectivity checks to an address the peer picked, so there must be an end to them.
+const maxRemoteCandidates = 64
 
 // maxMessageSize is the maximum payload size for a single message segment.
 // This is 256KB (262144 bytes) minus 1 byte for the segment counter,

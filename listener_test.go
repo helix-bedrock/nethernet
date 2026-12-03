@@ -387,7 +387,7 @@ func TestListenerClosedSignalingDuringListen(t *testing.T) {
 func TestListenerRejectsUnownedSignal(t *testing.T) {
 	signaling := newBlockingCredentialsSignaling()
 	t.Cleanup(signaling.close)
-	l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Listen(signaling)
+	l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AllowAnonymous: true}).Listen(signaling)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +414,7 @@ func TestListenerRemoteCancellationReleasesPendingOffers(t *testing.T) {
 	t.Cleanup(base.close)
 	responses := make(chan Signal, testNegotiations)
 	l, err := (ListenConfig{
+		AllowAnonymous:     true,
 		Log:                slog.New(slog.NewTextHandler(io.Discard, nil)),
 		NegotiationContext: context.WithCancel,
 	}).Listen(listenerResponseSignaling{base, responses})
@@ -540,12 +541,12 @@ func TestListenerReservesFailedKeyUntilReplyCompletes(t *testing.T) {
 			data := "invalid"
 			if createdConn {
 				close(base.release)
-				data = testOffer(t) // Anonymous identity rejection closes a created Conn.
+				data = testOffer(t) // A failed server identity closes a created Conn.
 			}
 			release := make(chan struct{}, 1)
 			t.Cleanup(func() { close(release) })
 			started := make(chan context.Context, 1)
-			l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Listen(blockedErrorSignaling{Signaling: base, started: started, release: release})
+			l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AllowAnonymous: true, IssueServerIdentity: func(context.Context) (*Identity, error) { return nil, errors.New("no identity") }}).Listen(blockedErrorSignaling{Signaling: base, started: started, release: release})
 			if err != nil {
 				t.Fatal(err)
 			}

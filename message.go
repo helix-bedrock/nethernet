@@ -94,7 +94,7 @@ func wrapDataChannel(channel *webrtc.DataChannel, reliability MessageReliability
 		// Since most messages are smaller than 256KB and don't require fragmentation,
 		// we no longer need to pre-allocate a large buffer.
 		message: &message{},
-		packets: make(chan []byte),
+		packets: make(chan []byte, packetBuffer(reliability)),
 		close:   make(chan struct{}),
 	}
 	ch.OnMessage(func(msg webrtc.DataChannelMessage) {
@@ -121,6 +121,17 @@ func wrapDataChannel(channel *webrtc.DataChannel, reliability MessageReliability
 		go func(err error) { _ = conn.close(err) }(fmt.Errorf("nethernet: data channel %q closed by remote peer", ch.Label()))
 	})
 	return ch
+}
+
+// unreliableBuffer is how many unreliable packets wait to be read before more are dropped.
+const unreliableBuffer = 16
+
+// packetBuffer is how many packets of r wait to be read. Reliable ones hold the peer back instead.
+func packetBuffer(r MessageReliability) int {
+	if r == MessageReliabilityUnreliable {
+		return unreliableBuffer
+	}
+	return 0
 }
 
 // dataChannel represents the data channel responsible for sending and receiving messages in MessageReliability
@@ -214,7 +225,8 @@ func (c *dataChannel) handleMessage(conn *Conn, b []byte) error {
 			// the packet as it is, with no copy.
 			return c.deliver(conn, data)
 		}
-		c.data = make([]byte, 0, min((int(segments)+1)*len(data), limit))
+		// Grown as segments come: room for all a peer only promises would let 256 KiB take 16 MiB.
+		c.data = make([]byte, 0, min(2*len(data), limit))
 	}
 	c.data = append(c.data, data...)
 	if segments > 0 {
@@ -232,6 +244,14 @@ func (c *dataChannel) deliver(conn *Conn, packet []byte) error {
 		if packet, keep = conn.runPacket(true, c.reliability, packet); !keep {
 			return nil
 		}
+	}
+	if c.reliability == MessageReliabilityUnreliable {
+		// The game never reads these, so one must not wait for a reader.
+		select {
+		case c.packets <- packet:
+		default:
+		}
+		return nil
 	}
 	select {
 	case <-c.close:

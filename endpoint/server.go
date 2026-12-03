@@ -2,6 +2,7 @@ package endpoint
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -55,6 +56,10 @@ func (h *Handler) ServeListener(l net.Listener) error {
 	}
 }
 
+// sourceContextKey is the context key of the address a request came from. Only ServeListener sets
+// it: behind another HTTP server the address seen may be a proxy's, shared by every player.
+type sourceContextKey struct{}
+
 // server is what [Handler.ServeListener] keeps while running.
 type server struct {
 	h     *Handler
@@ -72,7 +77,7 @@ func (s *server) add(c net.Conn) bool {
 	if len(s.conns) >= maxOpenConnections {
 		return false
 	}
-	ip := remoteIP(c)
+	ip := limitKey(remoteIP(c))
 	if s.perIP[ip] >= maxConnectionsPerIP {
 		return false
 	}
@@ -89,7 +94,7 @@ func (s *server) remove(c net.Conn) {
 		return
 	}
 	delete(s.conns, c)
-	ip := remoteIP(c)
+	ip := limitKey(remoteIP(c))
 	if s.perIP[ip]--; s.perIP[ip] <= 0 {
 		delete(s.perIP, ip)
 	}
@@ -101,6 +106,18 @@ func remoteIP(c net.Conn) netip.Addr {
 		return a.AddrPort().Addr().Unmap()
 	}
 	return netip.Addr{}
+}
+
+// limitKey is what connections are counted by: an IPv4 address, or the /64 an IPv6 address is in,
+// as one host usually has all of it.
+func limitKey(a netip.Addr) netip.Addr {
+	a = a.WithZone("")
+	if a.Is6() {
+		if p, err := a.Prefix(64); err == nil {
+			return p.Addr()
+		}
+	}
+	return a
 }
 
 // close stops the listener and every connection.
@@ -158,7 +175,7 @@ func (s *server) serve(c net.Conn) {
 			}
 			if complete {
 				r := &reply{header: http.Header{}, status: http.StatusOK}
-				s.h.route(r, req)
+				s.h.route(r, req.WithContext(context.WithValue(req.Context(), sourceContextKey{}, remoteIP(c))))
 				_, _ = c.Write(r.bytes())
 				return
 			}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -111,6 +112,10 @@ type Signal struct {
 	// included to the String representation to be signaled to the remote network. If sent by
 	// a server, it represents the sender ID. If sent by a client, it represents the recipient ID.
 	NetworkID string
+
+	// Source is the address an incoming Signal came from, where the Signaling knows it. It is not
+	// sent. Listener limits the offers it negotiates at once from one Source.
+	Source netip.Addr
 }
 
 // MarshalText returns the bytes of a string representation returned from [Signal.String].
