@@ -108,8 +108,7 @@ func (conf HandlerConfig) Serve(address string) (*Handler, error) {
 	var cancel context.CancelCauseFunc
 	h.ctx, cancel = context.WithCancelCause(context.Background())
 	go func() { cancel(h.ServeListener(l)) }()
-	h.closeFunc = l.Close
-	h.addr = l.Addr()
+	h.bind(l.Addr(), l.Close)
 	return h, nil
 }
 
@@ -128,10 +127,7 @@ func (conf HandlerConfig) serve(l net.Listener) (*Handler, error) {
 			cancel(err)
 		}
 	}()
-	h.closeFunc = func() error {
-		return server.Close()
-	}
-	h.addr = l.Addr()
+	h.bind(l.Addr(), server.Close)
 	return h, nil
 }
 
@@ -185,9 +181,13 @@ type Handler struct {
 	// conf is the HandlerConfig used to create this Handler.
 	conf HandlerConfig
 
+	// closeFunc and addr are the bound server's, and closed is set once Close was called: a
+	// server bound after that is closed at once. boundMu guards them.
 	closeFunc func() error
-	ctx       context.Context
 	addr      net.Addr
+	closed    bool
+	boundMu   sync.Mutex
+	ctx       context.Context
 
 	// notifier is the active Listener receiving HTTP endpoint offers.
 	// The HTTP request-response model supports only one Listener because
@@ -274,10 +274,25 @@ func (h *Handler) Context() context.Context {
 
 // Close closes the underlying HTTP server, if one is bound. Otherwise, Close is no-op.
 func (h *Handler) Close() error {
-	if h.closeFunc == nil {
+	h.boundMu.Lock()
+	h.closed = true
+	closeFunc := h.closeFunc
+	h.boundMu.Unlock()
+	if closeFunc == nil {
 		return nil
 	}
-	return h.closeFunc()
+	return closeFunc()
+}
+
+// bind attaches a server to the Handler. If the Handler was already closed, so is the server.
+func (h *Handler) bind(addr net.Addr, closeFunc func() error) {
+	h.boundMu.Lock()
+	h.addr, h.closeFunc = addr, closeFunc
+	closed := h.closed
+	h.boundMu.Unlock()
+	if closed {
+		_ = closeFunc()
+	}
 }
 
 // Credentials returns a [nethernet.Credentials] using the [HandlerConfig.Credentials]
@@ -302,6 +317,8 @@ func (h *Handler) NetworkID() string {
 // It may be nil if the Handler has not been created using [HandlerConfig.Serve]
 // or [HandlerConfig.ServeTLS].
 func (h *Handler) Addr() net.Addr {
+	h.boundMu.Lock()
+	defer h.boundMu.Unlock()
 	return h.addr
 }
 

@@ -195,9 +195,3 @@ func (f notifierFunc) NotifySignal(signal *nethernet.Signal) bool {
 	f(signal)
 	return true
 }
-
-type rejectingNotifier struct{}
-
-func (rejectingNotifier) NotifySignal(*nethernet.Signal) bool {
-	return false
-}

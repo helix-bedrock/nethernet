@@ -592,19 +592,6 @@ func (s blockedErrorSignaling) Signal(ctx context.Context, signal *Signal) error
 	return ctx.Err()
 }
 
-// stallListenerErrorReplies leaves n error replies in flight using malformed offers.
-func stallListenerErrorReplies(t *testing.T, l *Listener, started <-chan context.Context, n int) {
-	t.Helper()
-	for i := range n {
-		if !l.NotifySignal(&Signal{Type: SignalTypeOffer, NetworkID: "invalid", ConnectionID: uint64(i), Data: "invalid"}) {
-			t.Fatalf("malformed offer %d was rejected", i)
-		}
-	}
-	for range n {
-		waitListenerErrorReply(t, started)
-	}
-}
-
 // waitListenerErrorReply waits for one error reply to start and checks that its delivery is bounded.
 func waitListenerErrorReply(t *testing.T, started <-chan context.Context) {
 	t.Helper()

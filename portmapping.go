@@ -196,7 +196,7 @@ const srflxTypePreference = 100
 // mappedCandidates returns the server-reflexive candidates the mappings give for local host
 // candidates, without repeats, as answers from BDS's STUN server inside the process would.
 func mappedCandidates(mappings []PortMapping, candidates []webrtc.ICECandidate) []webrtc.ICECandidate {
-	var out []webrtc.ICECandidate
+	out := make([]webrtc.ICECandidate, 0, len(mappings))
 	for _, c := range candidates {
 		out = append(out, mappedCandidate(mappings, c, out)...)
 	}

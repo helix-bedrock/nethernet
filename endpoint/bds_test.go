@@ -23,6 +23,14 @@ func call(h *Handler, method, target, body string) *http.Response {
 	return rec.Result()
 }
 
+// statusOf is the status h answers with.
+func statusOf(h *Handler) []byte {
+	res := call(h, http.MethodGet, "/v1/join", "")
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return b
+}
+
 // Every route and refusal is BDS's, with its text.
 func TestHandlerRoutes(t *testing.T) {
 	h := newTestHandler()
@@ -43,6 +51,7 @@ func TestHandlerRoutes(t *testing.T) {
 	} {
 		res := call(h, c.method, c.target, c.body)
 		got, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
 		if res.StatusCode != c.status || string(got) != c.text {
 			t.Errorf("%s %s: %d %q, want %d %q", c.method, c.target, res.StatusCode, got, c.status, c.text)
 		}
@@ -50,7 +59,9 @@ func TestHandlerRoutes(t *testing.T) {
 			t.Errorf("%s %s: does not close", c.method, c.target)
 		}
 	}
-	if got := call(h, http.MethodGet, "/v1/join", "").Header.Get("Content-Type"); got != "application/json" {
+	res := call(h, http.MethodGet, "/v1/join", "")
+	_ = res.Body.Close()
+	if got := res.Header.Get("Content-Type"); got != "application/json" {
 		t.Errorf("status is %q", got)
 	}
 }
@@ -84,6 +95,7 @@ func TestHandlerRepliesWithAnySignal(t *testing.T) {
 		stop := h.Notify(a)
 		res := call(h, http.MethodPost, "/v1/join/5", "offer")
 		got, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
 		stop()
 		if res.StatusCode != http.StatusOK || string(got) != c.data || res.Header.Get("Content-Type") != "application/sdp" {
 			t.Errorf("%s: %d %q %q", c.kind, res.StatusCode, got, res.Header.Get("Content-Type"))
@@ -103,6 +115,7 @@ func TestHandlerAnswerTimeout(t *testing.T) {
 	a := &answering{h: h, offered: make(chan *nethernet.Signal, 2)}
 	defer h.Notify(a)()
 	res := call(h, http.MethodPost, "/v1/join/5", "offer")
+	defer func() { _ = res.Body.Close() }()
 	got, _ := io.ReadAll(res.Body)
 	if res.StatusCode != http.StatusGatewayTimeout || string(got) != "Gateway Timeout" {
 		t.Errorf("%d %q", res.StatusCode, got)
@@ -210,7 +223,7 @@ func TestServerDropsOversized(t *testing.T) {
 // Past what one address may hold, a new connection from it is closed at once.
 func TestServerCapsOpenConnections(t *testing.T) {
 	addr, _ := serveTest(t)
-	var open []net.Conn
+	open := make([]net.Conn, 0, maxOpenConnections)
 	defer func() {
 		for _, c := range open {
 			_ = c.Close()
@@ -233,7 +246,7 @@ func TestServerCapsOpenConnections(t *testing.T) {
 		_, err = over.Read(make([]byte, 1))
 		_ = over.Close()
 		var ne net.Error
-		if err != nil && !(errors.As(err, &ne) && ne.Timeout()) {
+		if err != nil && (!errors.As(err, &ne) || !ne.Timeout()) {
 			return
 		}
 	}
@@ -244,19 +257,18 @@ func TestServerCapsOpenConnections(t *testing.T) {
 func TestStatusFields(t *testing.T) {
 	h := newTestHandler()
 	h.Status(Status{ServerName: "a", Protocol: 2225, Version: "1.26.60", LevelName: "b", PlayerCount: 1, MaxPlayerCount: 10, OnlineAuth: true})
-	res := call(h, http.MethodGet, "/v1/join", "")
-	got, _ := io.ReadAll(res.Body)
+	got := statusOf(h)
 	re := regexp.MustCompile(`^\{"dataVersion":7,"name":"a","protocol":2225,"version":"1.26.60","level":"b","players":1,"maxPlayers":10,"gameType":0,"editor":false,"hardcore":false,"onlineAuth":true,"selfSignedAuth":false,"nonce":"[0-9a-f]+","connection":4\}$`)
 	if !re.Match(got) {
 		t.Errorf("got %s", got)
 	}
-	again, _ := io.ReadAll(call(h, http.MethodGet, "/v1/join", "").Body)
+	again := statusOf(h)
 	if !bytes.Equal(got, again) {
 		t.Error("the nonce changed inside its lifetime")
 	}
 	h.nonceAt = time.Now().Add(-nonceLifetime - time.Second)
 	h.Status(Status{ServerName: "a", Protocol: 2225, Version: "1.26.60", LevelName: "b", PlayerCount: 1, MaxPlayerCount: 10, OnlineAuth: true})
-	later, _ := io.ReadAll(call(h, http.MethodGet, "/v1/join", "").Body)
+	later := statusOf(h)
 	if bytes.Equal(got, later) {
 		t.Error("the nonce did not change after its lifetime")
 	}

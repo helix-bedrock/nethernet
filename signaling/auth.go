@@ -32,7 +32,7 @@ const (
 	// signalingScope is what BDS asks Azure AD for in production.
 	signalingScope = "api://mcsignaling/.default"
 	// defaultTokenURL is Azure AD's token endpoint, {} being the tenant.
-	defaultTokenURL = "https://login.microsoftonline.com"
+	defaultTokenURL = "https://login.microsoftonline.com" //nolint:gosec // a public address, no credential
 	// assertionLifetime is how long the signed request to Azure AD lasts.
 	assertionLifetime = time.Hour
 	// tokenMargin renews a token this long before it expires.

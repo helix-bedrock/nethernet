@@ -40,8 +40,7 @@ var tlsHandshakeFailure = []byte{0x15, 0x03, 0x01, 0x00, 0x02, 0x02, 0x28}
 // with only its headers in its order. It blocks until l fails or [Handler.Close] closes it.
 func (h *Handler) ServeListener(l net.Listener) error {
 	s := &server{h: h, l: l, conns: make(map[net.Conn]struct{}), perIP: make(map[netip.Addr]int)}
-	h.closeFunc = s.close
-	h.addr = l.Addr()
+	h.bind(l.Addr(), s.close)
 	for {
 		c, err := l.Accept()
 		if err != nil {
