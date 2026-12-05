@@ -487,7 +487,7 @@ func (conn *Conn) handleTransports() {
 	})
 }
 
-// signalICEFailed tells the remote connection that ICE failed, with BDS's code.
+// signalICEFailed tells the remote connection that ICE failed, with BDS's error code.
 func (conn *Conn) signalICEFailed() {
 	ctx, cancel := context.WithTimeout(conn.listener.Context(), SignalErrorTimeout)
 	defer cancel()

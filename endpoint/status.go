@@ -11,7 +11,7 @@ import (
 
 // Status represents a server status of a NetherNet server.
 //
-// The fields and their order are BDS's NetherNetServerLocator::ServerData.
+// The fields and their order are BDS's server locator data.
 type Status struct {
 	// DataVersion is the version of this format. [Handler.Status] fills it in.
 	DataVersion int `json:"dataVersion"`
