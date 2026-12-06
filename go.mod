@@ -5,9 +5,9 @@ go 1.26.0
 require (
 	github.com/andreburgaud/crypt2go v1.8.0
 	github.com/go-jose/go-jose/v4 v4.1.9
-	github.com/pion/ice/v4 v4.4.9
+	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/sdp/v3 v3.0.20
-	github.com/pion/webrtc/v4 v4.2.27
+	github.com/pion/webrtc/v4 v4.2.29
 	golang.org/x/crypto v0.59.0
 	golang.org/x/net v0.63.0
 )
