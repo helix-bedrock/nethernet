@@ -5,11 +5,11 @@ go 1.26.0
 require (
 	github.com/andreburgaud/crypt2go v1.8.0
 	github.com/go-jose/go-jose/v4 v4.1.9
-	github.com/pion/ice/v4 v4.4.9
+	github.com/pion/ice/v4 v4.4.10
 	github.com/pion/sdp/v3 v3.0.20
-	github.com/pion/webrtc/v4 v4.2.27
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.63.0
+	github.com/pion/webrtc/v4 v4.2.29
+	golang.org/x/crypto v0.61.0
+	golang.org/x/net v0.64.0
 )
 
 require (
@@ -28,6 +28,6 @@ require (
 	github.com/pion/transport/v5 v5.1.5 // indirect
 	github.com/pion/turn/v5 v5.1.3 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 )
