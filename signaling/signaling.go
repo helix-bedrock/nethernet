@@ -168,7 +168,7 @@ func connectURL(conf Config) (string, error) {
 	if conf.NotProduction {
 		title = titleOther
 	}
-	return u.JoinPath("/ws/v1.0/messaging/connect", title, url.PathEscape(conf.SignInID)).String(), nil
+	return u.JoinPath("/ws/v1.0/messaging/connect", url.PathEscape(title), url.PathEscape(conf.SignInID)).String(), nil
 }
 
 // newUUID returns a random UUID in BDS's form.
