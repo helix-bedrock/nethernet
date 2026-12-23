@@ -27,6 +27,14 @@ go test -race ./...
 - `signaling`: signing in to Microsoft's signaling service as BDS does (Azure AD token, WebSocket JSON-RPC, ICE servers).
 - `examples`: runnable examples.
 
+## No hard-coded values (strict)
+
+No raw strings, keys, IDs or numbers for things that have a name: use typed values, or one named
+constant in the package that owns them. Values belong to their type as fields and methods, come from
+the game data or a rule, and have one source; no copied code and no special cases. What a server
+owner may want to change goes in the config. Never add a new one, fix what you touch. Full rule:
+"No hard-coded values" in `../.github/AGENT_RULES.md`.
+
 ## Invariants: do not break these
 
 1. Behaviour matches vanilla Bedrock NetherNet for real clients. The limits in `limits.go`, the per-address cap in `endpoint/server.go` and the local-only LAN check in `discovery/local.go` are stricter than BDS on purpose: they only stop floods and oversized input.
