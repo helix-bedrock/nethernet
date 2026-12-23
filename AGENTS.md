@@ -43,4 +43,5 @@ owner may want to change goes in the config. Never add a new one, fix what you t
 
 ## Gotchas
 
+- **Tests open sockets on loopback only**, or the Windows firewall asks the user about every test binary. Give each `ListenConfig` and `Dialer` in a test `API: loopback.API(ApplySettings)` (`internal/loopback`), listen on `127.0.0.1:0`, and never on `""`, `:port` or `0.0.0.0`.
 - Imported from go-nethernet; see `CREDITS.md`.

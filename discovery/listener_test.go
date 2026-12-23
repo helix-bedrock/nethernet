@@ -9,42 +9,34 @@ import (
 	"github.com/helix-bedrock/nethernet"
 )
 
-func TestListenAcceptsClientAddressForms(t *testing.T) {
-	for _, tt := range []struct {
-		name string
-		addr string
-	}{
-		{name: "empty", addr: ""},
-		{name: "portZero", addr: ":0"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			l, err := (ListenConfig{}).Listen(tt.addr)
-			if err != nil {
-				t.Fatalf("Listen(%q): %v", tt.addr, err)
-			}
-			t.Cleanup(func() {
-				if err := l.Close(); err != nil {
-					t.Errorf("Close: %v", err)
-				}
-			})
+// TestListenAddress checks the address forms a client gives to Listen, without a socket: they bind
+// every interface, which a test must not do.
+func TestListenAddress(t *testing.T) {
+	for addr, want := range map[string]string{"": ":0", ":0": ":0", "127.0.0.1:7551": "127.0.0.1:7551"} {
+		if got := listenAddress(addr); got != want {
+			t.Errorf("listenAddress(%q) = %q, want %q", addr, got, want)
+		}
+	}
+}
 
-			localAddr, ok := l.conn.LocalAddr().(*net.UDPAddr)
-			if !ok {
-				t.Fatalf("local address = %T, want *net.UDPAddr", l.conn.LocalAddr())
-			}
-			if localAddr.Port == DefaultPort {
-				t.Skipf("port-zero bind selected default port %d", DefaultPort)
-			}
-			if l.conf.BroadcastAddress == nil {
-				t.Fatal("BroadcastAddress is nil")
-			}
-			if !l.conf.BroadcastAddress.IP.Equal(net.IPv4bcast) {
-				t.Fatalf("BroadcastAddress.IP = %v, want %v", l.conf.BroadcastAddress.IP, net.IPv4bcast)
-			}
-			if l.conf.BroadcastAddress.Port != DefaultPort {
-				t.Fatalf("BroadcastAddress.Port = %d, want %d", l.conf.BroadcastAddress.Port, DefaultPort)
-			}
-		})
+// TestListenBroadcastDefault checks that a listener away from the default port asks the default port
+// of the whole network.
+func TestListenBroadcastDefault(t *testing.T) {
+	l, err := (ListenConfig{}).Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := l.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
+	if localAddr, ok := l.conn.LocalAddr().(*net.UDPAddr); !ok || localAddr.Port == DefaultPort {
+		t.Skipf("bound %v, the default port", l.conn.LocalAddr())
+	}
+	b := l.conf.BroadcastAddress
+	if b == nil || !b.IP.Equal(net.IPv4bcast) || b.Port != DefaultPort {
+		t.Fatalf("BroadcastAddress = %v, want %v:%d", b, net.IPv4bcast, DefaultPort)
 	}
 }
 

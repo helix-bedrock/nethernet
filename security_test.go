@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/helix-bedrock/nethernet/internal/loopback"
 )
 
 func newTestChannel(r MessageReliability) *dataChannel {
@@ -51,7 +53,7 @@ func TestOneSegmentNotCopied(t *testing.T) {
 // Offers past MaxNegotiations are dropped, and taken again once one ends.
 func TestMaxNegotiations(t *testing.T) {
 	s := newBlockingCredentialsSignaling()
-	l, err := ListenConfig{Log: slog.New(slog.DiscardHandler), MaxNegotiations: 1, AllowAnonymous: true}.Listen(s)
+	l, err := ListenConfig{API: loopback.API(ApplySettings), Log: slog.New(slog.DiscardHandler), MaxNegotiations: 1, AllowAnonymous: true}.Listen(s)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/helix-bedrock/nethernet/internal/loopback"
 )
 
 func TestDialListenerTrickleICE(t *testing.T) {
@@ -21,7 +23,7 @@ func TestDialedConnSurvivesSignalingCloseAfterNegotiation(t *testing.T) {
 	client, server := newMemorySignalingPair("1", "2")
 	defer server.close()
 
-	l, err := (ListenConfig{AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -41,7 +43,7 @@ func TestDialedConnSurvivesSignalingCloseAfterNegotiation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	defer cancel()
 
-	conn, err := (Dialer{}).DialContext(ctx, server.NetworkID(), client)
+	conn, err := (Dialer{API: loopback.API(ApplySettings)}).DialContext(ctx, server.NetworkID(), client)
 	if err != nil {
 		t.Fatalf("DialContext() error = %v", err)
 	}
@@ -97,7 +99,7 @@ func TestConcurrentDialersShareSignaling(t *testing.T) {
 	defer client.close()
 	defer server.close()
 
-	l, err := (ListenConfig{AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -126,7 +128,7 @@ func TestConcurrentDialersShareSignaling(t *testing.T) {
 	dialed := make(chan dialResult, 2)
 	for i := range 2 {
 		go func(connectionID uint64) {
-			conn, err := (Dialer{ConnectionID: connectionID}).DialContext(ctx, server.NetworkID(), client)
+			conn, err := (Dialer{API: loopback.API(ApplySettings), ConnectionID: connectionID}).DialContext(ctx, server.NetworkID(), client)
 			dialed <- dialResult{conn: conn, err: err}
 		}(uint64(i + 1))
 	}
@@ -202,7 +204,7 @@ func TestListenerRejectsDuplicateConn(t *testing.T) {
 	defer client.close()
 	defer server.close()
 
-	l, err := (ListenConfig{AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -211,13 +213,13 @@ func TestListenerRejectsDuplicateConn(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second*10)
 	defer cancel()
 
-	firstConn, err := Dialer{ConnectionID: 20}.DialContext(ctx, server.NetworkID(), client)
+	firstConn, err := Dialer{API: loopback.API(ApplySettings), ConnectionID: 20}.DialContext(ctx, server.NetworkID(), client)
 	if err != nil {
 		t.Fatalf("DialContext = %s, expected nil", err)
 	}
 	defer func() { _ = firstConn.Close() }()
 
-	_, err = Dialer{ConnectionID: 20}.DialContext(ctx, server.NetworkID(), client)
+	_, err = Dialer{API: loopback.API(ApplySettings), ConnectionID: 20}.DialContext(ctx, server.NetworkID(), client)
 	if err == nil {
 		t.Fatal("DialContext = nil, expected to return error")
 	}
@@ -230,7 +232,7 @@ func testDialListener(t *testing.T, disableTrickle bool) {
 	defer client.close()
 	defer server.close()
 
-	l, err := (ListenConfig{DisableTrickleICE: disableTrickle, AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), DisableTrickleICE: disableTrickle, AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -250,7 +252,7 @@ func testDialListener(t *testing.T, disableTrickle bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*10)
 	defer cancel()
 
-	var d Dialer
+	d := Dialer{API: loopback.API(ApplySettings)}
 	d.DisableTrickleICE = disableTrickle
 	conn, err := d.DialContext(ctx, server.NetworkID(), client)
 	if err != nil {

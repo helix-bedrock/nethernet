@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/helix-bedrock/nethernet/internal/loopback"
+
 	"github.com/pion/webrtc/v4"
 )
 
@@ -44,7 +46,7 @@ func TestListenerTimeoutReplyUsesConnContext(t *testing.T) {
 			defer close(release)
 			signaling := blockedErrorSignaling{started: make(chan context.Context, 1), release: release}
 			l := &Listener{
-				conf: ListenConfig{Log: log, ConnContext: func(context.Context, *Conn) (context.Context, context.CancelFunc) {
+				conf: ListenConfig{API: loopback.API(ApplySettings), Log: log, ConnContext: func(context.Context, *Conn) (context.Context, context.CancelFunc) {
 					return ctx, func() {}
 				}},
 				signaling: signaling,
@@ -163,8 +165,8 @@ func TestListenerNonTrickleGatheringDoesNotBlockOtherOffers(t *testing.T) {
 	t.Cleanup(base.close)
 	responses := make(chan Signal, 4)
 	signaling := &firstOfferSTUNSignaling{Signaling: listenerResponseSignaling{base, responses}, url: "stun:" + stun.LocalAddr().String()}
-	var settings webrtc.SettingEngine
-	settings.SetIncludeLoopbackCandidate(true)
+	settings := loopback.Settings()
+	ApplySettings(&settings)
 	settings.SetSTUNGatherTimeout(time.Minute)
 	l, err := (ListenConfig{
 		API:               webrtc.NewAPI(webrtc.WithSettingEngine(settings)),
@@ -300,7 +302,7 @@ func TestListenerProcessesConnectionsIndependently(t *testing.T) {
 	defer signaling.close()
 
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	l, err := (ListenConfig{Log: log, AllowAnonymous: true}).Listen(signaling)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), Log: log, AllowAnonymous: true}).Listen(signaling)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -364,7 +366,7 @@ func TestListenerClosedSignalingDuringListen(t *testing.T) {
 			if alreadyClosed {
 				server.close()
 			}
-			l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Listen(cancelOnNotifySignaling{server})
+			l, err := (ListenConfig{API: loopback.API(ApplySettings), Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Listen(cancelOnNotifySignaling{server})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -387,7 +389,7 @@ func TestListenerClosedSignalingDuringListen(t *testing.T) {
 func TestListenerRejectsUnownedSignal(t *testing.T) {
 	signaling := newBlockingCredentialsSignaling()
 	t.Cleanup(signaling.close)
-	l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AllowAnonymous: true}).Listen(signaling)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AllowAnonymous: true}).Listen(signaling)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -414,6 +416,7 @@ func TestListenerRemoteCancellationReleasesPendingOffers(t *testing.T) {
 	t.Cleanup(base.close)
 	responses := make(chan Signal, testNegotiations)
 	l, err := (ListenConfig{
+		API:                loopback.API(ApplySettings),
 		AllowAnonymous:     true,
 		Log:                slog.New(slog.NewTextHandler(io.Discard, nil)),
 		NegotiationContext: context.WithCancel,
@@ -468,6 +471,7 @@ func TestListenerPendingOwnerHandlesDirectSignalsAndDuplicates(t *testing.T) {
 	responses := make(chan Signal, 4)
 	conns := make(chan *Conn, 1)
 	l, err := (ListenConfig{
+		API:            loopback.API(ApplySettings),
 		AllowAnonymous: true,
 		Log:            slog.New(slog.NewTextHandler(io.Discard, nil)),
 		ConnContext: func(parent context.Context, conn *Conn) (context.Context, context.CancelFunc) {
@@ -546,7 +550,7 @@ func TestListenerReservesFailedKeyUntilReplyCompletes(t *testing.T) {
 			release := make(chan struct{}, 1)
 			t.Cleanup(func() { close(release) })
 			started := make(chan context.Context, 1)
-			l, err := (ListenConfig{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AllowAnonymous: true, IssueServerIdentity: func(context.Context) (*Identity, error) { return nil, errors.New("no identity") }}).Listen(blockedErrorSignaling{Signaling: base, started: started, release: release})
+			l, err := (ListenConfig{API: loopback.API(ApplySettings), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AllowAnonymous: true, IssueServerIdentity: func(context.Context) (*Identity, error) { return nil, errors.New("no identity") }}).Listen(blockedErrorSignaling{Signaling: base, started: started, release: release})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -798,7 +802,7 @@ func (s listenerResponseSignaling) Signal(ctx context.Context, signal *Signal) e
 // dialAcceptedListener establishes a real WebRTC connection and owns its cleanup.
 func dialAcceptedListener(t *testing.T, client, server Signaling) (*Listener, *Conn, *Conn) {
 	t.Helper()
-	l, err := (ListenConfig{AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -819,7 +823,7 @@ func dialAcceptedListener(t *testing.T, client, server Signaling) (*Listener, *C
 			_ = conn.Close()
 		}
 	}()
-	clientConn, err := (Dialer{}).DialContext(ctx, server.NetworkID(), client)
+	clientConn, err := (Dialer{API: loopback.API(ApplySettings)}).DialContext(ctx, server.NetworkID(), client)
 	if err != nil {
 		t.Fatalf("DialContext() error = %v", err)
 	}

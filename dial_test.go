@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/helix-bedrock/nethernet/internal/loopback"
 )
 
 func TestDialContextDoesNotWaitIndefinitelyForErrorSignal(t *testing.T) {
@@ -17,7 +19,7 @@ func TestDialContextDoesNotWaitIndefinitelyForErrorSignal(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := (Dialer{}).DialContext(ctx, "server", signaling)
+		_, err := (Dialer{API: loopback.API(ApplySettings)}).DialContext(ctx, "server", signaling)
 		done <- err
 	}()
 
@@ -87,7 +89,7 @@ func (s *blockingErrorSignaling) NetworkID() string {
 func (*blockingErrorSignaling) PongData([]byte) {}
 
 func TestDialerNotifierDropsMalformedSignals(t *testing.T) {
-	n := &dialerNotifier{Dialer: Dialer{ConnectionID: 42, Log: slog.New(slog.DiscardHandler)}, networkID: "server", ctx: t.Context(), signals: make(chan *Signal, 1)}
+	n := &dialerNotifier{Dialer: Dialer{API: loopback.API(ApplySettings), ConnectionID: 42, Log: slog.New(slog.DiscardHandler)}, networkID: "server", ctx: t.Context(), signals: make(chan *Signal, 1)}
 	for _, signal := range []*Signal{
 		{Type: SignalTypeError, Data: "invalid"},
 		{Type: SignalTypeError, Data: "2147483648"},

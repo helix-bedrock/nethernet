@@ -43,6 +43,15 @@ type ListenConfig struct {
 	Log *slog.Logger
 }
 
+// listenAddress is the address to bind for the one given to Listen: an empty one means any free port
+// on every interface.
+func listenAddress(addr string) string {
+	if addr == "" {
+		return ":0"
+	}
+	return addr
+}
+
 // Listen starts listening on the specified address. For servers, it should be typically composed for using port
 // 7551 to respond from request packets broadcasted from clients. For clients, it can be an empty string or any
 // address with any port, as it doesn't need to response with other clients; when you expect that port 7551 is
@@ -54,11 +63,8 @@ func (conf ListenConfig) Listen(addr string) (*Listener, error) {
 	if conf.NetworkID == 0 {
 		conf.NetworkID = rnd.Uint64()
 	}
-	if addr == "" {
-		addr = ":0"
-	}
 	// We hardcode network protocol for "udp" as it always expects UDP packets to be received.
-	conn, err := net.ListenPacket("udp", addr)
+	conn, err := net.ListenPacket("udp", listenAddress(addr))
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/helix-bedrock/nethernet/internal/loopback"
+
 	"github.com/helix-bedrock/nethernet"
 	"github.com/pion/webrtc/v4"
 )
@@ -24,8 +26,9 @@ func TestJoinThroughServer(t *testing.T) {
 	t.Cleanup(func() { _ = h.Close() })
 
 	l, err := nethernet.ListenConfig{
+		API:            loopback.API(nethernet.ApplySettings),
 		AllowAnonymous: true,
-		PortMappings:   []nethernet.PortMapping{{Min: 1, Max: 65535, PublicIP: netip.MustParseAddr("127.0.0.1")}},
+		PortMappings:   []nethernet.PortMapping{{Min: 1, Max: 65535, PublicIP: netip.MustParseAddr(mappedAddress)}},
 	}.Listen(h)
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +38,7 @@ func TestJoinThroughServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	addr := "http://127.0.0.1:" + strconv.Itoa(tcp.Addr().(*net.TCPAddr).Port)
-	var d nethernet.Dialer
+	d := nethernet.Dialer{API: loopback.API(nethernet.ApplySettings)}
 	client, err := d.DialContext(ctx, addr, NewClient())
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +52,7 @@ func TestJoinThroughServer(t *testing.T) {
 
 	srflx := false
 	for _, c := range client.RemoteAddr().(*nethernet.Addr).Candidates {
-		if c.Typ == webrtc.ICECandidateTypeSrflx && c.Address == "127.0.0.1" {
+		if c.Typ == webrtc.ICECandidateTypeSrflx && c.Address == mappedAddress {
 			srflx = true
 		}
 	}
@@ -71,3 +74,7 @@ func TestJoinThroughServer(t *testing.T) {
 		}
 	}
 }
+
+// mappedAddress is the outside address of the test's port mapping: loopback too, so that nothing
+// leaves the machine, but not the one the candidates are gathered on, which needs no mapping.
+const mappedAddress = "127.0.0.2"

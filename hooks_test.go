@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/helix-bedrock/nethernet/internal/loopback"
 )
 
 // hookedPair listens with setup applied before any signal arrives, dials the
@@ -17,7 +19,7 @@ func hookedPair(t *testing.T, setup func(*Listener)) (*Listener, *Conn, *Conn) {
 	t.Cleanup(client.close)
 	t.Cleanup(server.close)
 
-	l, err := (ListenConfig{AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -33,7 +35,7 @@ func hookedPair(t *testing.T, setup func(*Listener)) (*Listener, *Conn, *Conn) {
 			accepted <- c
 		}
 	}()
-	clientConn, err := (Dialer{}).DialContext(ctx, server.NetworkID(), client)
+	clientConn, err := (Dialer{API: loopback.API(ApplySettings)}).DialContext(ctx, server.NetworkID(), client)
 	if err != nil {
 		t.Fatalf("DialContext() error = %v", err)
 	}
@@ -151,7 +153,7 @@ func TestAttemptHookCanReject(t *testing.T) {
 	client, server := newMemorySignalingPair("client", "server")
 	t.Cleanup(client.close)
 	t.Cleanup(server.close)
-	l, err := (ListenConfig{AllowAnonymous: true}).Listen(server)
+	l, err := (ListenConfig{API: loopback.API(ApplySettings), AllowAnonymous: true}).Listen(server)
 	if err != nil {
 		t.Fatalf("Listen() error = %v", err)
 	}
@@ -159,7 +161,7 @@ func TestAttemptHookCanReject(t *testing.T) {
 	l.OnConnectionAttempt(func(*AttemptEvent) Verdict { return Drop })
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	if c, err := (Dialer{}).DialContext(ctx, server.NetworkID(), client); err == nil {
+	if c, err := (Dialer{API: loopback.API(ApplySettings)}).DialContext(ctx, server.NetworkID(), client); err == nil {
 		_ = c.Close()
 		t.Fatal("dial succeeded, want it rejected by the attempt hook")
 	}
