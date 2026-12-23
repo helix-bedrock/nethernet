@@ -209,7 +209,7 @@ func Discover(ctx context.Context, client *http.Client, discoveryURL, build, env
 	if err != nil {
 		return "", fmt.Errorf("signaling: discovery: %w", err)
 	}
-	u = u.JoinPath("/api/v1.0/discovery/MinecraftDedicatedServer/builds", build)
+	u = u.JoinPath("/api/v1.0/discovery/MinecraftDedicatedServer/builds", url.PathEscape(build))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return "", fmt.Errorf("signaling: discovery: %w", err)

@@ -195,7 +195,7 @@ func (c *Client) Signal(ctx context.Context, signal *nethernet.Signal) error {
 
 	switch signal.Type {
 	case nethernet.SignalTypeOffer:
-		requestURL := u.JoinPath("/v1/join", c.conf.NetworkID).String()
+		requestURL := u.JoinPath("/v1/join", url.PathEscape(c.conf.NetworkID)).String()
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, requestURL, strings.NewReader(signal.Data))
 		if err != nil {
 			return fmt.Errorf("make request: %w", err)
