@@ -385,7 +385,7 @@ func (h *Handler) statusBody() []byte {
 // Otherwise, the body is empty.
 func (h *Handler) handlePing(w http.ResponseWriter) {
 	status := h.statusBody()
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(headerContentType, contentJSON)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(status)
 }
@@ -436,7 +436,7 @@ func (h *Handler) handleOffer(w http.ResponseWriter, req *http.Request, networkI
 
 	// BDS takes the third word of any signal as the answer, so an error's code is
 	// sent as a 200 too.
-	w.Header().Set("Content-Type", "application/sdp")
+	w.Header().Set(headerContentType, contentSDP)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(signal.Data))
 }
@@ -461,7 +461,7 @@ func (h *Handler) DisableTrickleICE() bool {
 // It also sets the 'Content-Type' header to 'text/plain' so the HTTP server can skip
 // inferring the content type for the response body.
 func writeText(w http.ResponseWriter, statusCode int, text string) {
-	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set(headerContentType, contentText)
 	w.WriteHeader(statusCode)
 	_, _ = w.Write([]byte(text))
 }
@@ -512,8 +512,8 @@ func (h *Handler) negotiate(ctx context.Context, networkID, offer string) (*neth
 // ServeHTTP implements [http.Handler], for serving behind another HTTP server.
 // [Handler.ServeListener] is the way BDS serves.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, req *http.Request) {
-	w.Header().Set("Connection", "close")
-	w.Header()["Date"] = nil
+	w.Header().Set(headerConnection, connectionClose)
+	w.Header()[headerDate] = nil
 	h.route(w, req)
 }
 

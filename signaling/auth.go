@@ -83,10 +83,10 @@ func LoadCertificate(path string) (*rsa.PrivateKey, *x509.Certificate, error) {
 	var key *rsa.PrivateKey
 	var cert *x509.Certificate
 	for _, b := range blocks {
-		if strings.HasSuffix(b.Type, "PRIVATE KEY") && key == nil {
+		if strings.HasSuffix(b.Type, pemPrivateKey) && key == nil {
 			key = parseRSAKey(b.Bytes)
 		}
-		if b.Type == "CERTIFICATE" && cert == nil {
+		if b.Type == pemCertificate && cert == nil {
 			if c, err := x509.ParseCertificate(b.Bytes); err == nil {
 				cert = c
 			}
@@ -134,7 +134,7 @@ func (a *AzureAuth) Token(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("signaling: token request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(headerContentType, contentForm)
 	client := a.HTTPClient
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}
@@ -178,14 +178,14 @@ func (a *AzureAuth) assertion(audience string) (string, error) {
 	}
 	thumb := sha1.Sum(a.Certificate.Raw) //nolint:gosec // see the import
 	enc := base64.RawURLEncoding
-	header, err := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "x5t": enc.EncodeToString(thumb[:])})
+	header, err := json.Marshal(assertionHeader{Algorithm: jwtRS256, Type: jwtType, Thumbprint: enc.EncodeToString(thumb[:])})
 	if err != nil {
 		return "", fmt.Errorf("signaling: assertion: %w", err)
 	}
 	now := time.Now().Unix()
-	claims, err := json.Marshal(map[string]any{
-		"aud": audience, "iss": a.ApplicationID, "sub": a.ApplicationID, "nbf": now,
-		"exp": now + int64(assertionLifetime/time.Second), "jti": jti,
+	claims, err := json.Marshal(assertionClaims{
+		Audience: audience, Issuer: a.ApplicationID, Subject: a.ApplicationID, NotBefore: now,
+		Expires: now + int64(assertionLifetime/time.Second), ID: jti,
 	})
 	if err != nil {
 		return "", fmt.Errorf("signaling: assertion: %w", err)
@@ -236,9 +236,50 @@ func Discover(ctx context.Context, client *http.Client, discoveryURL, build, env
 	if err := json.Unmarshal(body, &out); err != nil {
 		return "", fmt.Errorf("signaling: discovery: %w", err)
 	}
-	uri := out.Result.ServiceEnvironments["signaling"][environment].ServiceURI
+	uri := out.Result.ServiceEnvironments[serviceSignaling][environment].ServiceURI
 	if uri == "" {
 		return "", errors.New("signaling: discovery names no signaling service")
 	}
 	return uri, nil
 }
+
+// assertionHeader is the JWT header of the signed request (RFC 7515).
+type assertionHeader struct {
+	// Algorithm is how it is signed: jwtRS256.
+	Algorithm string `json:"alg"`
+	// Type is jwtType.
+	Type string `json:"typ"`
+	// Thumbprint is the base64 SHA-1 hash of the certificate whose key signs.
+	Thumbprint string `json:"x5t"`
+}
+
+// assertionClaims are the JWT claims of the signed request (RFC 7519). Times are Unix seconds.
+type assertionClaims struct {
+	// Audience is the address of the token service.
+	Audience string `json:"aud"`
+	// Expires is when the request stops being valid.
+	Expires int64 `json:"exp"`
+	// Issuer is the application's ID.
+	Issuer string `json:"iss"`
+	// ID is new for each request, so that none is taken twice.
+	ID string `json:"jti"`
+	// NotBefore is when the request starts being valid.
+	NotBefore int64 `json:"nbf"`
+	// Subject is the application's ID, as Issuer.
+	Subject string `json:"sub"`
+}
+
+const (
+	// jwtRS256 is the signing algorithm RSA with SHA-256.
+	jwtRS256 = "RS256"
+	// jwtType is the type of a JSON web token.
+	jwtType = "JWT"
+
+	// pemCertificate is the type of a PEM block with a certificate.
+	pemCertificate = "CERTIFICATE"
+	// pemPrivateKey ends the type of every PEM block with a private key.
+	pemPrivateKey = "PRIVATE KEY"
+
+	// serviceSignaling is the name of the signaling service in the discovery reply.
+	serviceSignaling = "signaling"
+)

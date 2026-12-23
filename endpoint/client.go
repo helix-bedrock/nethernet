@@ -71,9 +71,9 @@ func (c ClientInfo) zero() bool {
 // corresponding to each field in ClientInfo.
 func (c ClientInfo) Query() url.Values {
 	q := make(url.Values)
-	q.Set("version", c.Version)
-	q.Set("protocol", strconv.Itoa(c.Protocol))
-	q.Set("platform", strconv.Itoa(c.Platform))
+	q.Set(queryVersion, c.Version)
+	q.Set(queryProtocol, strconv.Itoa(c.Protocol))
+	q.Set(queryPlatform, strconv.Itoa(c.Platform))
 	return q
 }
 
@@ -140,7 +140,7 @@ func (c *Client) Status(ctx context.Context, address string) (Status, error) {
 	}
 	if info.Valid() {
 		q := info.Query()
-		q.Set("id", c.NetworkID())
+		q.Set(queryNetworkID, c.NetworkID())
 		requestURL.RawQuery = q.Encode()
 	}
 
@@ -148,7 +148,7 @@ func (c *Client) Status(ctx context.Context, address string) (Status, error) {
 	if err != nil {
 		return Status{}, fmt.Errorf("make request: %w", err)
 	}
-	req.Header.Set("User-Agent", "libhttpclient/1.0.0.0")
+	req.Header.Set(headerUserAgent, clientUserAgent)
 
 	resp, err := c.conf.HTTPClient.Do(req)
 	if err != nil {
@@ -177,7 +177,7 @@ func parseURL(s string) (*url.URL, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse network ID as URL: %w", err)
 	}
-	if (u.Scheme != "https" && u.Scheme != "http") || u.Path != "" || u.Port() == "" {
+	if (u.Scheme != schemeHTTPS && u.Scheme != schemeHTTP) || u.Path != "" || u.Port() == "" {
 		return nil, fmt.Errorf("network ID must be a HTTP/HTTPS URL with port: %s", s)
 	}
 	return u, nil
@@ -200,8 +200,8 @@ func (c *Client) Signal(ctx context.Context, signal *nethernet.Signal) error {
 		if err != nil {
 			return fmt.Errorf("make request: %w", err)
 		}
-		req.Header.Set("Content-Type", "application/sdp")
-		req.Header.Set("User-Agent", "libhttpclient/1.0.0.0")
+		req.Header.Set(headerContentType, contentSDP)
+		req.Header.Set(headerUserAgent, clientUserAgent)
 
 		resp, err := c.conf.HTTPClient.Do(req)
 		if err != nil {

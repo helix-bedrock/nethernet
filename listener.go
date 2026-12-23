@@ -193,7 +193,7 @@ func (conf ListenConfig) Listen(signaling Signaling) (*Listener, error) {
 			conf.Log.Debug("newly generated a private key for this listener", "fingerprint", ssh.FingerprintSHA256(pub))
 		}
 		conf.IssueServerIdentity = func(ctx context.Context) (*Identity, error) {
-			return ServerIdentity(privateKey, "self")
+			return ServerIdentity(privateKey, identityDomainSelf)
 		}
 	}
 	if conf.VerifyClientToken == nil {
@@ -870,7 +870,7 @@ func (addr *Addr) String() string {
 }
 
 // Network returns the network type for the Addr, which is always 'nethernet'.
-func (addr *Addr) Network() string { return "nethernet" }
+func (addr *Addr) Network() string { return networkName }
 
 // ID returns the network ID of Listener.
 func (l *Listener) ID() int64 { return int64(l.id) }
@@ -1053,3 +1053,6 @@ func (ctx listenerContext) Err() error {
 func (listenerContext) Value(any) any {
 	return nil
 }
+
+// networkName is what [Addr.Network] answers.
+const networkName = "nethernet"

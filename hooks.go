@@ -39,7 +39,7 @@ type AttemptEvent struct {
 type StateEvent struct {
 	// Conn is the connection whose transport changed state.
 	Conn *Conn
-	// Transport is "ice", "dtls" or "sctp".
+	// Transport is "ice", "dtls" or "sctp", see transportICE.
 	Transport string
 	// State is the new state, as reported by Pion.
 	State string
@@ -284,3 +284,16 @@ func sendSignal(ctx context.Context, l *Listener, signaling Signaling, s *Signal
 	}
 	return signaling.Signal(ctx, s)
 }
+
+// Transports a [Conn] reports the states of, from the lowest up.
+const (
+	// transportICE finds the path between the two sides.
+	transportICE = "ice"
+	// transportDTLS encrypts.
+	transportDTLS = "dtls"
+	// transportSCTP carries the data channels.
+	transportSCTP = "sctp"
+
+	// sctpClosed is the only state reported of transportSCTP.
+	sctpClosed = "closed"
+)

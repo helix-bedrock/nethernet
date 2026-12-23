@@ -37,13 +37,13 @@ func (r MessageReliability) Parameters() *webrtc.DataChannelParameters {
 	switch r {
 	case MessageReliabilityReliable:
 		return &webrtc.DataChannelParameters{
-			Label:   "ReliableDataChannel",
+			Label:   labelReliable,
 			Ordered: true,
 		}
 	case MessageReliabilityUnreliable:
 		param := uint16(0)
 		return &webrtc.DataChannelParameters{
-			Label:          "UnreliableDataChannel",
+			Label:          labelUnreliable,
 			MaxRetransmits: &param,
 		}
 	default:
@@ -273,3 +273,11 @@ func (c *dataChannel) Close() (err error) {
 	})
 	return err
 }
+
+// Labels the game gives the two data channels of a connection.
+const (
+	// labelReliable is the label of the channel of MessageReliabilityReliable.
+	labelReliable = "ReliableDataChannel"
+	// labelUnreliable is the label of the channel of MessageReliabilityUnreliable.
+	labelUnreliable = "UnreliableDataChannel"
+)

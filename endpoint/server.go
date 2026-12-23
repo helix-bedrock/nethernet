@@ -203,7 +203,7 @@ func parseRequest(b []byte) (req *http.Request, complete bool, err error) {
 	length := -1
 	for _, line := range lines[1:] {
 		name, value, ok := strings.Cut(line, ":")
-		if !ok || !strings.EqualFold(name, "Content-Length") {
+		if !ok || !strings.EqualFold(name, headerContentLength) {
 			continue
 		}
 		n, err := strconv.Atoi(strings.Trim(value, " \t"))
@@ -253,7 +253,7 @@ func (r *reply) Write(b []byte) (int, error) { return r.body.Write(b) }
 func (r *reply) bytes() []byte {
 	var b bytes.Buffer
 	fmt.Fprintf(&b, "HTTP/1.1 %d %s\r\n", r.status, http.StatusText(r.status))
-	if t := r.header.Get("Content-Type"); t != "" {
+	if t := r.header.Get(headerContentType); t != "" {
 		fmt.Fprintf(&b, "Content-Type: %s\r\n", t)
 	}
 	fmt.Fprintf(&b, "Content-Length: %d\r\nConnection: close\r\n\r\n", r.body.Len())

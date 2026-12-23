@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/helix-bedrock/nethernet/internal/gamemode"
+
 	"github.com/helix-bedrock/nethernet/internal/rnd"
 
 	"github.com/helix-bedrock/nethernet"
@@ -357,12 +359,12 @@ func (l *Listener) handleResponse(pk *ResponsePacket, senderID uint64) {
 }
 
 // handleMessage handles a MessagePacket sent from the remote NetherNet network.
-// It discards the packet if the Data is "Ping" or empty, otherwise decodes them as a [nethernet.Signal].
+// It discards the packet if the Data is messagePing or empty, otherwise decodes them as a [nethernet.Signal].
 func (l *Listener) handleMessage(pk *MessagePacket, senderID uint64) error {
 	if pk.RecipientID != l.conf.NetworkID {
 		return nil
 	}
-	if pk.Data == "Ping" || pk.Data == "" {
+	if pk.Data == messagePing || pk.Data == "" {
 		return nil
 	}
 
@@ -433,15 +435,8 @@ func (l *Listener) PongData(b []byte) {
 // parsePongGameType converts the game type string from the pong data to its int32 representation.
 // Returns 0 and false if the game type is not valid.
 func parsePongGameType(v string) (int32, bool) {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "survival":
-		return GameTypeSurvival, true
-	case "creative":
-		return GameTypeCreative, true
-	case "adventure":
-		return GameTypeAdventure, true
-	}
-	return 0, false
+	mode, ok := gamemode.Parse(v)
+	return int32(mode), ok
 }
 
 // Close closes the Listener. Any notifiers registered to the Listener will be stopped.

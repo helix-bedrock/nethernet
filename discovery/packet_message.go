@@ -45,3 +45,6 @@ func (pk *MessagePacket) Write(w io.Writer) {
 	_ = binary.Write(w, binary.LittleEndian, pk.RecipientID)
 	writeBytes[uint32](w, []byte(pk.Data))
 }
+
+// messagePing is the [MessagePacket.Data] that carries no signal.
+const messagePing = "Ping"

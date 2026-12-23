@@ -63,7 +63,7 @@ func (i Identity) sign(desc *description) error {
 		},
 		IdentityProvider: identityProvider{
 			Domain:   i.Domain,
-			Protocol: "default",
+			Protocol: identityProtocol,
 		},
 	}
 	return nil
@@ -292,7 +292,7 @@ func (d identityData) Valid() bool {
 		return s != "" && strings.Count(s, ".") == 2
 	}
 	return validJWS(d.Assertion.Token) && validJWS(d.Assertion.Fingerprints) &&
-		d.IdentityProvider.Protocol == "default"
+		d.IdentityProvider.Protocol == identityProtocol
 }
 
 // verify verifies the fingerprints signature in the identity assertion using the provided public key.
@@ -391,3 +391,9 @@ func parsePublicKey(data []byte) (*ecdsa.PublicKey, error) {
 	// Additional validation is left to the JOSE implementation.
 	return key, nil
 }
+
+// identityProtocol is the protocol of the identity provider, the only one in use (RFC 8827).
+const identityProtocol = "default"
+
+// identityDomainSelf is the [Identity.Domain] of a server that issues its own identity.
+const identityDomainSelf = "self"

@@ -133,9 +133,9 @@ func Dial(ctx context.Context, conf Config) (*Conn, error) {
 		return nil, fmt.Errorf("signaling: %w", err)
 	}
 	wc.Header = http.Header{
-		"Authorization": {"Bearer " + token},
-		"Session-Id":    {sessionID},
-		"Request-Id":    {requestID},
+		headerAuthorization: {bearerPrefix + token},
+		headerSessionID:     {sessionID},
+		headerRequestID:     {requestID},
 	}
 	ws, err := wc.DialContext(ctx)
 	if err != nil {
@@ -159,10 +159,10 @@ func connectURL(conf Config) (string, error) {
 		return "", fmt.Errorf("signaling: url: %w", err)
 	}
 	switch u.Scheme {
-	case "https":
-		u.Scheme = "wss"
-	case "http":
-		u.Scheme = "ws"
+	case schemeHTTPS:
+		u.Scheme = schemeWSS
+	case schemeHTTP:
+		u.Scheme = schemeWS
 	}
 	title := titleProduction
 	if conf.NotProduction {

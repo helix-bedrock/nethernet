@@ -456,7 +456,7 @@ func isTerminalICEState(state webrtc.ICETransportState) bool {
 // error has occurred in any of the underlying transports and data channels.
 func (conn *Conn) handleTransports() {
 	conn.ice.OnConnectionStateChange(func(state webrtc.ICETransportState) {
-		conn.runState("ice", state.String())
+		conn.runState(transportICE, state.String())
 		if state == webrtc.ICETransportStateFailed && conn.listener != nil {
 			go conn.signalICEFailed()
 		}
@@ -466,7 +466,7 @@ func (conn *Conn) handleTransports() {
 		}
 	})
 	conn.dtls.OnStateChange(func(state webrtc.DTLSTransportState) {
-		conn.runState("dtls", state.String())
+		conn.runState(transportDTLS, state.String())
 		switch state {
 		case webrtc.DTLSTransportStateClosed, webrtc.DTLSTransportStateFailed:
 			// This handler function itself is invoked while holding an internal lock, so call close in a goroutine to avoid deadlock.
@@ -475,7 +475,7 @@ func (conn *Conn) handleTransports() {
 		}
 	})
 	conn.sctp.OnClose(func(err error) {
-		conn.runState("sctp", "closed")
+		conn.runState(transportSCTP, sctpClosed)
 		var e error
 		if err != nil {
 			e = fmt.Errorf("nethernet: SCTP transport closed: %w", err)
@@ -613,18 +613,18 @@ func parseDescription(d *sdp.SessionDescription) (*description, error) {
 	}
 	m := d.MediaDescriptions[0]
 
-	ufrag, ok := m.Attribute("ice-ufrag")
+	ufrag, ok := m.Attribute(attrICEUfrag)
 	if !ok {
 		return nil, errors.New("missing ice-ufrag attribute")
 	}
-	pwd, ok := m.Attribute("ice-pwd")
+	pwd, ok := m.Attribute(attrICEPwd)
 	if !ok {
 		return nil, errors.New("missing ice-pwd attribute")
 	}
 
-	attr, ok := m.Attribute("fingerprint")
+	attr, ok := m.Attribute(attrFingerprint)
 	if !ok {
-		attr, ok = d.Attribute("fingerprint")
+		attr, ok = d.Attribute(attrFingerprint)
 		if !ok {
 			return nil, errors.New("missing fingerprint attribute")
 		}
@@ -636,7 +636,7 @@ func parseDescription(d *sdp.SessionDescription) (*description, error) {
 	fingerprintAlgorithm, fingerprintValue := fingerprint[0], fingerprint[1]
 
 	var identity *identityData
-	if attr, ok := d.Attribute("identity"); ok {
+	if attr, ok := d.Attribute(attrIdentity); ok {
 		b, err := base64.StdEncoding.DecodeString(attr)
 		if err != nil {
 			return nil, fmt.Errorf("decode identity assertion in base64: %w", err)
@@ -649,7 +649,7 @@ func parseDescription(d *sdp.SessionDescription) (*description, error) {
 		}
 	}
 
-	attr, ok = m.Attribute("setup")
+	attr, ok = m.Attribute(sdp.AttrKeyConnectionSetup)
 	if !ok {
 		return nil, errors.New("missing setup attribute")
 	}
@@ -668,7 +668,7 @@ func parseDescription(d *sdp.SessionDescription) (*description, error) {
 	// Without the attribute the size is SCTP's default (RFC 8841). Too small a one is refused
 	// once ICE has connected, as BDS does it.
 	maxMessageSize := uint64(defaultSCTPMessageSize)
-	if attr, ok := m.Attribute("max-message-size"); ok {
+	if attr, ok := m.Attribute(attrMaxMessageSize); ok {
 		var err error
 		maxMessageSize, err = strconv.ParseUint(attr, 10, 32)
 		if err != nil {
@@ -877,8 +877,8 @@ func (desc description) encode() ([]byte, error) {
 			Username:       "-",
 			SessionID:      rnd.Uint64(),
 			SessionVersion: 0x2,
-			NetworkType:    "IN",
-			AddressType:    "IP4",
+			NetworkType:    networkInternet,
+			AddressType:    addressIPv4,
 			UnicastAddress: "127.0.0.1",
 		},
 		SessionName: "-",
@@ -896,19 +896,19 @@ func (desc description) encode() ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("encode identity assertion: %w", err)
 		}
-		d.WithValueAttribute("identity", base64.StdEncoding.EncodeToString(b))
+		d.WithValueAttribute(attrIdentity, base64.StdEncoding.EncodeToString(b))
 	}
 
 	media := &sdp.MediaDescription{
 		MediaName: sdp.MediaName{
-			Media:   "application",
+			Media:   mediaApplication,
 			Port:    sdp.RangedPort{Value: 9},
-			Protos:  []string{"UDP", "DTLS", "SCTP"},
-			Formats: []string{"webrtc-datachannel"},
+			Protos:  protocolNames(),
+			Formats: []string{formatDataChannel},
 		},
 		ConnectionInformation: &sdp.ConnectionInformation{
-			NetworkType: "IN",
-			AddressType: "IP4",
+			NetworkType: networkInternet,
+			AddressType: addressIPv4,
 			Address: &sdp.Address{
 				Address: "0.0.0.0",
 			},
@@ -920,7 +920,7 @@ func (desc description) encode() ([]byte, error) {
 	if candidate, ok := desc.defaultCandidate(); ok {
 		if ip, err := netip.ParseAddr(candidate.Address); err == nil {
 			if ip.Is6() {
-				media.ConnectionInformation.AddressType = "IP6"
+				media.ConnectionInformation.AddressType = addressIPv6
 			}
 			media.MediaName.Port = sdp.RangedPort{Value: int(candidate.Port)}
 			media.ConnectionInformation.Address = &sdp.Address{Address: candidate.Address}
@@ -940,14 +940,14 @@ func (desc description) encode() ([]byte, error) {
 	}
 
 	media.WithICECredentials(desc.ice.UsernameFragment, desc.ice.Password)
-	media.WithValueAttribute(sdp.AttrKeyICEOptions, "trickle") // ice-options:trickle is always present even if the connection is non-trickle
+	media.WithValueAttribute(sdp.AttrKeyICEOptions, iceOptionTrickle) // ice-options:trickle is always present even if the connection is non-trickle
 	for _, fingerprint := range desc.dtls.Fingerprints {
 		media.WithFingerprint(fingerprint.Algorithm, fingerprint.Value)
 	}
 	media.WithValueAttribute(sdp.AttrKeyConnectionSetup, desc.connectionRole(desc.dtls.Role).String())
 	media.WithValueAttribute(sdp.AttrKeyMID, "0")
-	media.WithValueAttribute("sctp-port", "5000")
-	media.WithValueAttribute("max-message-size", strconv.FormatUint(maxMessageSize+1, 10))
+	media.WithValueAttribute(attrSCTPPort, "5000")
+	media.WithValueAttribute(attrMaxMessageSize, strconv.FormatUint(maxMessageSize+1, 10))
 
 	return d.WithMedia(media).Marshal()
 }

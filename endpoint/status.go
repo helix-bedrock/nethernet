@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/helix-bedrock/nethernet/internal/gamemode"
+
 	"github.com/helix-bedrock/nethernet/internal/rnd"
 )
 
@@ -71,20 +73,9 @@ func (s Status) RakNetPongData() []byte {
 // still expects the same format used in RakNet servers. The port included
 // in the resulting data is always 19132.
 func (s Status) RakNet() []byte {
-	var gameType string
-	switch s.GameType {
-	case GameTypeSurvival:
-		gameType = "Survival"
-	case GameTypeCreative:
-		gameType = "Creative"
-	case GameTypeAdventure:
-		gameType = "Adventure"
-	default:
-		gameType = "Unknown" //
-	}
 	return []byte(fmt.Sprintf("MCPE;%s;%d;%s;%d;%d;%d;%s;%s;%d;%d;%d;%d;",
 		s.ServerName, s.Protocol, s.Version, s.PlayerCount, s.MaxPlayerCount,
-		int64(rnd.Uint64()), s.LevelName, gameType, s.GameType, 19132, 19132, 0,
+		int64(rnd.Uint64()), s.LevelName, gamemode.Name(s.GameType), s.GameType, 19132, 19132, 0,
 	))
 }
 
@@ -113,7 +104,7 @@ func RakNetPongData(b []byte) (Status, error) {
 		return Status{}, fmt.Errorf("parse max player count: %w", err)
 	}
 	levelName := frag[7]
-	gameType, ok := parseGameType(frag[8])
+	gameType, ok := gamemode.Parse(frag[8])
 	if !ok {
 		return Status{}, fmt.Errorf("invalid game type: %q", frag[8])
 	}
@@ -127,20 +118,6 @@ func RakNetPongData(b []byte) (Status, error) {
 		GameType:       gameType,
 		OnlineAuth:     true,
 	}, nil
-}
-
-// parseGameType converts the game type string from the pong data to its int32 representation.
-// Returns 0 and false if the game type is not valid.
-func parseGameType(v string) (int, bool) {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "survival":
-		return GameTypeSurvival, true
-	case "creative":
-		return GameTypeCreative, true
-	case "adventure":
-		return GameTypeAdventure, true
-	}
-	return 0, false
 }
 
 // Game types reported in server status.
