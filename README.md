@@ -1,9 +1,16 @@
-# nethernet
+<div align="center">
 
-**NetherNet for Minecraft: Bedrock Edition: LAN games, friends and Xbox Live joins over WebRTC**
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/header-dark.svg">
+  <img src=".github/header-light.svg" alt="nethernet" height="140">
+</picture>
+
+NetherNet for Minecraft: Bedrock Edition: LAN games, friends and Xbox Live joins over WebRTC
 
 [![License](https://img.shields.io/badge/license-noncommercial-orange)](LICENSE)
 [![Discord](https://img.shields.io/discord/1568071670097518763?label=discord&logo=discord&logoColor=white&color=5865F2)](https://discord.gg/Fbmc69Gqr7)
+
+</div>
 
 ```shell
 go get github.com/helix-bedrock/nethernet
